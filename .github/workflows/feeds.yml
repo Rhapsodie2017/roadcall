@@ -1,7 +1,8 @@
 # Copies open road feeds so the iPhone version can read them.
 name: Road feeds
 on:
-  schedule: [{ cron: "4,19,34,49 * * * *" }]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
   workflow_dispatch:
 permissions: { contents: write }
 concurrency: { group: feeds, cancel-in-progress: false }
