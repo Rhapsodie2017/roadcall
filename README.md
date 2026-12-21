@@ -2,7 +2,7 @@
 
 Check the road before you drive: Canada, the USA and Mexico.
 
-**[Download Roadcall for Android](https://github.com/Rhapsodie2017/roadcall/raw/HEAD/Roadcall-1.4.0.apk)**
+**[Download Roadcall for Android](https://github.com/Rhapsodie2017/roadcall/raw/HEAD/Roadcall-1.4.1.apk)**
 
 **iPhone, website and manual:** https://rhapsodie2017.github.io/roadcall/
 

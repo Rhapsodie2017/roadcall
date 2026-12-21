@@ -5,7 +5,7 @@
 
 
 const GRAVE = /road closures?\b[^.]{0,50}\b(possible|likely|expected|probable)|\b(roads?|highways?)\b[^.]{0,40}\b(may|could|will|might) (be )?clos|travel[^.]{0,80}\bimpossible\b/i, SEVERE = /blizzard|ice storm|snow squall|winter storm|freezing rain|extreme wind|avalanche/i;
-const roadAt = (b        , km        ) => { const r = b.roads.find(x => km >= x.a - 1 && km <= x.b + 1)?.ref?.[0]; return r ? (/^\d/.test(r) ? `Highway ${r}` : r) : "Your road"; };
+const roadAt = (b        , km        ) => { const off = (x                         ) => Math.max(0, x.a - km, km - x.b) + (x.b - x.a < 5 ? 10 : 0), r = b.roads.filter(x => x.ref?.length && off(x) < 25).sort((x, y) => off(x) - off(y))[0]?.ref[0]; return r ? (/^\d/.test(r) ? `Highway ${r}` : r) : "Your road"; };
 export function alarm(b        , c      )               {
   const half = b.samples.length > 1 ? b.km / (b.samples.length - 1) / 2 : b.km, shut = c.legs.find(l => l.closed);
   if (shut) {
@@ -27,7 +27,7 @@ export function alarm(b        , c      )               {
       else if (white && gust >= 60) { score++; signs.push({ text: `Gusts to ${Math.round(gust)} km/h with loose snow.`, from: "Forecast" }); }
     }
     const past = (b.closures || []).filter(p => Math.abs((p.km ?? -99) - l.km) <= Math.max(20, half) && b.made - p.last > 6 * HOUR); if (past.length) { score++; signs.push({ text: `This stretch has closed ${past.length === 1 ? "once" : past.length + " times"} before since ${new Date(b.closuresSince || b.made).toLocaleDateString("en-CA", { month: "long", day: "numeric" })}.`, from: "Roadcall’s closure log" }); }
-    if (official && score >= 4 && signs.length > 1 && (!best || score > best.score)) best = { score, a: { level: "near", key: "n" + (al?.name || "") + roadAt(b, l.km), road: roadAt(b, l.km), near: l.near, km: l.km, signs, url: al?.url || rep?.url, temp: l.temp } };
+    if (official && score >= 4 && signs.length > 1 && (!best || score + l.hazard / 100 > best.score)) best = { score: score + l.hazard / 100, a: { level: "near", key: "n" + (al?.name || "") + roadAt(b, l.km), road: roadAt(b, l.km), near: l.near, km: l.km, signs, url: al?.url || rep?.url, temp: l.temp } };
   }
   return best?.a ?? null;
 }
