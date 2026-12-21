@@ -5,7 +5,11 @@
 
 
 const GRAVE = /road closures?\b[^.]{0,50}\b(possible|likely|expected|probable)|\b(roads?|highways?)\b[^.]{0,40}\b(may|could|will|might) (be )?clos|travel[^.]{0,80}\bimpossible\b/i, SEVERE = /blizzard|ice storm|snow squall|winter storm|freezing rain|extreme wind|avalanche/i;
-const roadAt = (b        , km        ) => { const off = (x                         ) => Math.max(0, x.a - km, km - x.b) + (x.b - x.a < 5 ? 10 : 0), r = b.roads.filter(x => x.ref?.length && off(x) < 25).sort((x, y) => off(x) - off(y))[0]?.ref[0]; return r ? (/^\d/.test(r) ? `Highway ${r}` : r) : "Your road"; };
+/** The highway that makes up most of the 60 km around a point. Says "Your road" when that isn't clear, because a wrong name is worse than none. */
+const roadAt = (b        , km        ) => {
+  const by = new Map                (); for (const x of b.roads) { const len = Math.min(x.b, km + 30) - Math.max(x.a, km - 30), on = km >= x.a - 1 && km <= x.b + 1; if (len > 0 && x.ref?.[0]) by.set(x.ref[0], (by.get(x.ref[0]) || 0) + len * (on ? 1.5 : 1)); }
+  const [r, n] = [...by].sort((x, y) => y[1] - x[1])[0] || ["", 0]; return n >= 20 ? (/^\d/.test(r) ? `Highway ${r}` : r) : "Your road";
+};
 export function alarm(b        , c      )               {
   const half = b.samples.length > 1 ? b.km / (b.samples.length - 1) / 2 : b.km, shut = c.legs.find(l => l.closed);
   if (shut) {
