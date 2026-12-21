@@ -28,7 +28,7 @@ const CAST = /^(?:watch:? *)?(?:ctv|global) (?:morning )?news\b.{0,40}?\b(?:at|@
 export const isCast = (title        ) => CAST.test(title);
 export const topicOf = (title        , desc        )               => { const t = `${title}. ${desc}`; if (isCast(title)) return "news"; if (SKIP.test(t)) return null; for (const [k, r] of RULES) if (r.test(t)) return k; return null; };
 export function placesIn(text        )                                       { const provs = new Set        (), towns = new Set        (); for (const [p, t, r] of PLACES) if (r.test(text)) { provs.add(p); if (t) towns.add(t); } if (MEX.test(text)) provs.add("MX"); return { provs: [...provs], towns: [...towns] }; }
-const brief = (t        ) => t.replace(/\s*(For more info,? please go to|Subscribe to (?:Global|CTV)|Connect with (?:CTV|Global)|https?:\/\/).*$/is, "").slice(0, 240).trim();
+const brief = (t        ) => t.replace(/^Watch .{3,200} Videos? Online,.*$/is, "").replace(/\s*(For more info,? please go to|Subscribe to (?:Global|CTV)|Connect with (?:CTV|Global)|https?:\/\/).*$/is, "").slice(0, 240).trim();
 const tidy = (t        ) => t.replace(/\s*\|\s*(CTV News|Global News|FULL|Watch News|Globalnews)\b.*$/i, "").replace(/^watch(?: live)?:\s*/i, "").trim();
 function story(x                                                                                                                       , home                   )               {
   const topic = topicOf(x.title, x.desc); if (!topic || !x.at || !/^https:\/\//.test(x.link)) return null; const p = placesIn(`${x.title}. ${x.desc}`); if (!p.provs.length && home) { p.provs = [home[0]]; if (home[1]) p.towns = [home[1]]; }
