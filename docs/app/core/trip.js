@@ -1,4 +1,4 @@
-import { bare, mirrorName, unwrap } from "./mirror.js";
+import { CTV, mergeStories, parseCtv, parseTube, pickStories, TUBE } from "./stories.js";                                                                        import { bare, mirrorName, unwrap } from "./mirror.js";
 import { decodePolyline, inRing, km, nearestTown, provinceOf, resample, RouteIndex, simplify } from "./geo.js";
 
 import { calDistricts, checkNews, gdeltUrl, loadProvince, NEWS, parseGdelt, parseNws, parseAlerts, parseRss, parseWx, roadNums } from "./feeds.js";
@@ -45,6 +45,12 @@ export async function withShared(fx         , keys      , copies        )       
   const k = { ...keys }; for (const p of on) k[p] ||= "shared";
   return { keys: k, fx: async (u, ttl) => { if (!u.endsWith("&key=shared")) return fx(u, ttl); const f = mirrorName(bare(u)); if (!f) throw new Error("unexpected reply"); return unwrap(bare(u), (await fx(`${copies}/${f}`, Math.min(ttl, 600))).text); } };
 }
+/** The shared story list, or CTV's and Global's own lists when that copy is old and this phone can reach them. */
+async function loadStories(fx         , copies        , r           , now        )                    {
+  const lists            = []; let at = 0; if (copies) try { const j = JSON.parse((await fx(`${copies}/stories.json`, 300)).text); if (Array.isArray(j.items)) { lists.push(j.items); at = j.at; } } catch { /* none yet */ }
+  if (now - at > 30 * 6e4) await Promise.all([...[0, 1].map(d => async () => parseCtv((await fx(CTV(new Date(now - d * 864e5).toISOString().slice(0, 10)), 600)).text)), ...TUBE.map(u => async () => parseTube((await fx(u, 600)).text))].map(async f => { try { lists.push(await f()); } catch { /* that one isn't reachable from here */ } }));
+  return pickStories(mergeStories(lists, now), r, now);
+}
 export async function buildTrip(from       , to       , fx         , keys      , P           , now = Date.now(), copies = "")                  {
   if (copies) ({ fx, keys } = await withShared(fx, keys, copies));
   const A     = [from.lat, from.lon], B     = [to.lat, to.lon], notes           = []; if (km(A, B) < 5) throw new Error("Those places are too close together. Roadcall is for highway trips.");
@@ -81,9 +87,10 @@ export async function buildTrip(from       , to       , fx         , keys      ,
   for (const c of ["US", "MX"]         ) { const cs = provs.filter(p => countryOf(p) === c); if (cs.length) try { const r = await fx(gdeltUrl(c, cs), 900), it = parseGdelt(JSON.parse(r.text), cs); raw.push(...it); nOk++; nAt = Math.min(nAt, r.at); seen += it.length; } catch { nBad++; } }
   sources.push({ id: "news", name: "Local news", prov: "", state: nOk ? "live" : "error", at: nAt, count: seen, note: nBad ? `${nOk} of ${nOk + nBad} outlets answered` : undefined });
   const towns = [...new Set(samples.flatMap(s => s.near))]; const news         = checkNews(raw, refs, [...towns, ...provs.filter(p => countryOf(p) !== "CA").map(regionName)], provs, reports.filter(r => r.kind === "closed"), ok, now);
+  const stories = await loadStories(fx, copies, { provs, towns: [...towns, from.name, to.name], refs, countries: [...new Set(provs.map(countryOf))] }, now);
   const sec = mx.length ? await loadSecurity(mx, towns, fx, now) : null; if (sec) sources.push(...sec.sources);
   let closures                    , closuresSince                    ;
   if (copies) try { const h = JSON.parse((await fx(`${copies}/history.json`, 1800)).text); closuresSince = h.since; closures = (h.items                                   ).flatMap(p => { const q = idx.near(p.at, 2); return q ? [{ ...p, km: Math.round(q.km) }] : []; }); } catch { /* no history yet */ }
-  const b         = { v: 1, id: "", made: now, from, to, km: Math.round(R.km), hours: R.hours, line: simplify(R.line, total > 1500 ? .5 : total > 400 ? .2 : .08).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]), refs, roads: roads.map(r => ({ a: +r.a.toFixed(1), b: +r.b.toFixed(1), ref: r.ref })), samples, wx, reports, alerts: alerts.filter(a => a.samples .length).map(a => ({ ...a, rings: [] })), cameras: cams.sort((a, b) => a.km  - b.km ).slice(0, 90), news, sources, coverage, usKm: us, notes, ...(closures?.length ? { closures, closuresSince } : {}), ...(sec ? { secAlerts: sec.alerts, secStale: sec.stale } : {}) };
+  const b         = { v: 1, id: "", made: now, from, to, km: Math.round(R.km), hours: R.hours, line: simplify(R.line, total > 1500 ? .5 : total > 400 ? .2 : .08).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]), refs, roads: roads.map(r => ({ a: +r.a.toFixed(1), b: +r.b.toFixed(1), ref: r.ref })), samples, wx, reports, alerts: alerts.filter(a => a.samples .length).map(a => ({ ...a, rings: [] })), cameras: cams.sort((a, b) => a.km  - b.km ).slice(0, 90), news, sources, coverage, usKm: us, notes, ...(stories.length ? { stories } : {}), ...(closures?.length ? { closures, closuresSince } : {}), ...(sec ? { secAlerts: sec.alerts, secStale: sec.stale } : {}) };
   b.id = Math.random().toString(36).slice(2, 10) + now.toString(36); return b;
 }
