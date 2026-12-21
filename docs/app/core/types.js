@@ -27,6 +27,7 @@
 
 
 
+
 /** Government advice for one point. level: 0 usual caution, 1 reconsider or avoid non-essential travel, 2 do not travel. */
 
 

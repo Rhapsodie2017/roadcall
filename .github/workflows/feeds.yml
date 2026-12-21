@@ -15,6 +15,24 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
       - run: node docs/app/mirror.mjs "$RUNNER_TEMP/feeds" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/feeds"
+        env:
+          KEY_AB: ${{ secrets.KEY_AB }}
+          KEY_MB: ${{ secrets.KEY_MB }}
+          KEY_ON: ${{ secrets.KEY_ON }}
+          KEY_NB: ${{ secrets.KEY_NB }}
+          KEY_NS: ${{ secrets.KEY_NS }}
+          KEY_PE: ${{ secrets.KEY_PE }}
+          KEY_NL: ${{ secrets.KEY_NL }}
+          KEY_YT: ${{ secrets.KEY_YT }}
+          KEY_AK: ${{ secrets.KEY_AK }}
+          KEY_AZ: ${{ secrets.KEY_AZ }}
+          KEY_CT: ${{ secrets.KEY_CT }}
+          KEY_GA: ${{ secrets.KEY_GA }}
+          KEY_ID: ${{ secrets.KEY_ID }}
+          KEY_LA: ${{ secrets.KEY_LA }}
+          KEY_NV: ${{ secrets.KEY_NV }}
+          KEY_UT: ${{ secrets.KEY_UT }}
+          KEY_WI: ${{ secrets.KEY_WI }}
       - run: |
           cd "$RUNNER_TEMP/feeds" && git init -q -b feeds && git add . 
           git -c user.name="Road feeds" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Road feeds"

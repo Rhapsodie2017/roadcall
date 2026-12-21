@@ -1,4 +1,4 @@
-
+import { bare, mirrorName, unwrap } from "./mirror.js";
 import { decodePolyline, inRing, km, nearestTown, provinceOf, resample, RouteIndex, simplify } from "./geo.js";
 
 import { calDistricts, checkNews, gdeltUrl, loadProvince, NEWS, parseGdelt, parseNws, parseAlerts, parseRss, parseWx, roadNums } from "./feeds.js";
@@ -39,7 +39,14 @@ export function place(reports          , idx            , refsAt                
   const seen = new Set        (); return out.filter(r => { const k = r.kind + r.road + r.text; if (seen.has(k)) return false; seen.add(k); return true; }).sort((a, b) => a.km[0] - b.km[0]);
 }
 export const roadLookup = (roads                 ) => (k        ) => roads.filter(r => r.b >= k - .4 && r.a <= k + .4).flatMap(r => r.ref);
-export async function buildTrip(from       , to       , fx         , keys      , P           , now = Date.now())                  {
+/** Provinces whose key lives with Roadcall's own feed job: read its copy, unless this phone has a key of its own. */
+export async function withShared(fx         , keys      , copies        )                                       {
+  let on           = []; try { on = JSON.parse((await fx(`${copies}/status.json`, 600)).text).keyed || []; } catch { /* carry on with what this phone has */ }
+  const k = { ...keys }; for (const p of on) k[p] ||= "shared";
+  return { keys: k, fx: async (u, ttl) => { if (!u.endsWith("&key=shared")) return fx(u, ttl); const f = mirrorName(bare(u)); if (!f) throw new Error("unexpected reply"); return unwrap(bare(u), (await fx(`${copies}/${f}`, Math.min(ttl, 600))).text); } };
+}
+export async function buildTrip(from       , to       , fx         , keys      , P           , now = Date.now(), copies = "")                  {
+  if (copies) ({ fx, keys } = await withShared(fx, keys, copies));
   const A     = [from.lat, from.lon], B     = [to.lat, to.lon], notes           = []; if (km(A, B) < 5) throw new Error("Those places are too close together. Roadcall is for highway trips.");
   let R = await route([A, B], fx); const provAt = (l      ) => resample(l, 10).map(q => provinceOf(q.p, P));
   const both = countryOf(from.prov) === "CA" && countryOf(to.prov) === "CA", inUs = (l      ) => provAt(l).filter(x => countryOf(x) === "US").length * 10; let us = both ? inUs(R.line) : 0;
@@ -75,6 +82,8 @@ export async function buildTrip(from       , to       , fx         , keys      ,
   sources.push({ id: "news", name: "Local news", prov: "", state: nOk ? "live" : "error", at: nAt, count: seen, note: nBad ? `${nOk} of ${nOk + nBad} outlets answered` : undefined });
   const towns = [...new Set(samples.flatMap(s => s.near))]; const news         = checkNews(raw, refs, [...towns, ...provs.filter(p => countryOf(p) !== "CA").map(regionName)], provs, reports.filter(r => r.kind === "closed"), ok, now);
   const sec = mx.length ? await loadSecurity(mx, towns, fx, now) : null; if (sec) sources.push(...sec.sources);
-  const b         = { v: 1, id: "", made: now, from, to, km: Math.round(R.km), hours: R.hours, line: simplify(R.line, total > 1500 ? .5 : total > 400 ? .2 : .08).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]), refs, roads: roads.map(r => ({ a: +r.a.toFixed(1), b: +r.b.toFixed(1), ref: r.ref })), samples, wx, reports, alerts: alerts.filter(a => a.samples .length).map(a => ({ ...a, rings: [] })), cameras: cams.sort((a, b) => a.km  - b.km ).slice(0, 90), news, sources, coverage, usKm: us, notes, ...(sec ? { secAlerts: sec.alerts, secStale: sec.stale } : {}) };
+  let closures                    , closuresSince                    ;
+  if (copies) try { const h = JSON.parse((await fx(`${copies}/history.json`, 1800)).text); closuresSince = h.since; closures = (h.items                                   ).flatMap(p => { const q = idx.near(p.at, 2); return q ? [{ ...p, km: Math.round(q.km) }] : []; }); } catch { /* no history yet */ }
+  const b         = { v: 1, id: "", made: now, from, to, km: Math.round(R.km), hours: R.hours, line: simplify(R.line, total > 1500 ? .5 : total > 400 ? .2 : .08).map(p => [+p[0].toFixed(4), +p[1].toFixed(4)]), refs, roads: roads.map(r => ({ a: +r.a.toFixed(1), b: +r.b.toFixed(1), ref: r.ref })), samples, wx, reports, alerts: alerts.filter(a => a.samples .length).map(a => ({ ...a, rings: [] })), cameras: cams.sort((a, b) => a.km  - b.km ).slice(0, 90), news, sources, coverage, usKm: us, notes, ...(closures?.length ? { closures, closuresSince } : {}), ...(sec ? { secAlerts: sec.alerts, secStale: sec.stale } : {}) };
   b.id = Math.random().toString(36).slice(2, 10) + now.toString(36); return b;
 }

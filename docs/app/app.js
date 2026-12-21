@@ -1,4 +1,4 @@
-
+import { alarm } from "./core/alarm.js";
 
 import { APP } from "./config.js";
 import { HOUR, makeCall, outlook, WORD } from "./core/score.js";
@@ -63,13 +63,27 @@ document.addEventListener("visibilitychange", () => { if (!document.hidden && S.
 function main() {
   const b = S.b ; document.body.classList.remove("bare"); nav.hidden = false; tabs(); const t0 = S.all[0].depart, mids           = []; S.all.forEach((x, i) => { if (i && dayKey(x.depart) !== dayKey(S.all[i-1].depart) && i > 5 && i < 44) mids.push(`<span style="left:${i / 48 * 100}%">${day(x.depart)}</span>`); });
   app.innerHTML = `<section class="hero"><button class="trip" aria-label="Change trip: ${esc(b.from.name)} to ${esc(b.to.name)}"><span>${esc(b.from.name)}</span><svg width="22" height="10" viewBox="0 0 22 10" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M1 5h19M16 1l4 4-4 4"/></svg><span>${esc(b.to.name)}</span></button>${b.snapshot ? `<div class="snap">${esc(b.snapshot)}</div>` : ""}
-  <div class="verdict" aria-live="polite"><h1 class="wide"></h1><p></p><div class="facts"></div></div>
+  <div id="bar"></div><div class="verdict" aria-live="polite"><h1 class="wide"></h1><p></p><div class="facts"></div></div>
   <div class="when"><div class="when-top"><div><small id="lv">Leave</small><strong id="dep"></strong></div><div style="text-align:right"><small>Arrive about</small><strong id="arr"></strong></div></div><div class="bars">${S.all.map(x => `<i class="${x.verdict}" style="height:${10 + x.risk * .9}%"></i>`).join("")}<input type="range" id="t" min="0" max="47" step="1" value="${S.i}" aria-label="Departure time"></div><div class="ticks"><span style="left:0">Now</span>${mids.join("")}</div><div id="best"></div></div></section><main id="more"></main>`;
   $(".trip").onclick = () => pick(); const r = $                  ("#t"); let deb = 0; r.oninput = () => { S.i = +r.value; paint(false); clearTimeout(deb); deb = window.setTimeout(() => { below(); D.record(b, S.all[S.i].depart, S.prof).catch(() => {}); }, 260); };
-  paint(true); view.snapTo(); below();
+  paint(true); view.snapTo(); below(); const a = alarm(b, S.call ); if (a && rung !== b.from.name + b.to.name + a.key) { rung = b.from.name + b.to.name + a.key; ring(a); }
+}
+// ---------- the closure alarm ----------
+let rung = "";
+function ring(a       ) {
+  const b = S.b , c = S.call , shut = a.level === "closed", old = document.activeElement                      , cold = a.temp !== null && a.temp <= -5;
+  const go = c.best && !(S.i && S.all[S.i].depart === c.best.depart) ? c.best : null, d = document.createElement("div"); d.className = `alarm ${a.level}`; d.setAttribute("role", "alertdialog"); d.setAttribute("aria-modal", "true"); d.setAttribute("aria-labelledby", "al-h"); d.setAttribute("aria-describedby", "al-w");
+  d.innerHTML = `<i class="tape"></i><div class="in"><div class="lamps" aria-hidden="true"><i></i><i></i></div><h1 id="al-h" class="wide">${shut ? "Road closed" : "This road could close"}</h1><p id="al-w" class="where"><b>${esc(a.road)}</b> near ${esc(a.near)}${shut && a.since ? `, closed since ${esc(stamp(a.since).replace(/^(Today|Tomorrow)/, m => m.toLowerCase()))}` : ""}</p>
+  <h2>${shut ? "What the road agency says" : "Why"}</h2><ul class="signs">${a.signs.map(s => `<li>${esc(U(s.text.length > 220 ? s.text.slice(0, 217).replace(/\s\S*$/, "") + "…" : s.text))}<small>${esc(s.from)}</small></li>`).join("")}</ul>
+  <h2>${shut ? "If you go anyway" : "If it closes while you’re out there"}</h2><ul class="cost">${(shut ? ["You’ll be stopped at the closure and turned around.", "Driving past a closure is against the law, and rescue crews may not be able to reach you."] : ["You could be stuck between towns for hours, or overnight.", "Tow trucks and ambulances may not be able to reach you."]).concat(cold ? [`It’s ${U(`${Math.round(a.temp )}°C`)} out there. With the engine off, your car goes cold fast.`] : []).map(t => `<li>${esc(t)}</li>`).join("")}</ul></div>
+  <div class="acts">${go ? `<button class="main">${shut ? "Look at" : "Wait until"} ${esc(stamp(go.depart).replace(/^(Today|Tomorrow)/, m => m.toLowerCase()))}</button>` : ""}<div class="duo"><button class="see">See the full call</button>${url(a.url) ? `<a href="${url(a.url)}" target="_blank" rel="noopener">Official source</a>` : ""}</div></div><i class="tape"></i>`;
+  const end = () => { d.remove(); document.body.classList.remove("held"); removeEventListener("keydown", esc2); old?.focus?.(); }, esc2 = (e               ) => { if (e.key === "Escape") end(); };
+  document.body.append(d); document.body.classList.add("held"); addEventListener("keydown", esc2); $                   (".see", d).onclick = end; const m = d.querySelector                   (".main"); if (m) m.onclick = () => { S.i = S.all.findIndex(q => q.depart === go .depart); $                  ("#t").value = String(S.i); paint(false); below(); end(); };
+  $             (".acts button", d).focus({ preventScroll: true }); try { navigator.vibrate?.(shut ? [500, 180, 500, 180, 900] : [350, 160, 350]); } catch { /* no motor */ }
 }
 function paint(first         ) {
   const b = S.b , x = S.all[S.i], c = S.call = makeCall(b, x.depart, S.prof, S.all), h = $(".verdict h1"), w = WORD[c.verdict]; h.className = head(w); h.textContent = w; $(".verdict p").textContent = U(c.headline);
+  const al = alarm(b, c), bar = $("#bar"); bar.innerHTML = al ? `<button class="bar ${al.level}"><i></i><span><b>${al.level === "closed" ? "Road closed" : "This road could close"}</b>${esc(al.road)} near ${esc(al.near)}</span></button>` : ""; if (al) $("button", bar).onclick = () => ring(al);
   $(".facts").innerHTML = `${c.security === "none" ? "" : `<span>Security <b>${c.security === "forbidden" ? "do not travel" : c.security === "alert" ? "live alert" : "warning"}</b></span>`}<span>Closure risk <b>${b.coverage ? c.closureBand.toLowerCase() : "unknown"}</b></span><span>Confidence <b>${c.confidence.toLowerCase()}</b></span><span>${U(`${b.km} km`).replace(/^\d+/, n => (+n).toLocaleString("en-CA"))}, <b>${dur(b.hours)}</b></span>`;
   $("#dep").textContent = S.i ? stamp(x.depart) : "Now"; $("#arr").textContent = stamp(Math.round(c.arrive / 3e5) * 3e5); $("#t").setAttribute("aria-valuetext", `${S.i ? stamp(x.depart) : "Now"}: ${w}`); $$(".bars i").forEach((e, i) => e.classList.toggle("on", i === S.i));
   const best = $("#best"); if (c.best) { best.innerHTML = `<button class="best ${c.best.verdict}"><i></i>${c.legs.some(q => q.closed) ? "Closed for now. Look at" : "Better: leave"} ${esc(stamp(c.best.depart).replace(/^(Today|Tomorrow)/, m => m.toLowerCase()))}</button>`; $("button", best).onclick = () => { S.i = S.all.findIndex(q => q.depart === c.best .depart); $                  ("#t").value = String(S.i); paint(false); below(); }; } else best.innerHTML = "";

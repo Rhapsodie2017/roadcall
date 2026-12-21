@@ -90,7 +90,7 @@ export function parseCalCams(j     )           { return list(j?.data).flatMap((r
 // ---------- U.S. National Weather Service ----------
 export function parseNws(j     )          {
   return list(j?.features).filter(f => DRIVE.test(str(f.properties?.event)) && str(f.properties?.status || "Actual") === "Actual" && !/marine|small craft|gale|surf|beach|rip current|fire weather|red flag|hydrologic/i.test(str(f.properties?.event))).map((f, i) => { const p = f.properties, n = str(p.event), soft = /cold|air quality|smoke|chill/i.test(n) ? .5 : 1, base = /emergency/i.test(n) ? 80 : /blizzard|ice storm|tornado|hurricane|extreme wind|snow squall/i.test(n) && /warning/i.test(n) ? 66 : /warning/i.test(n) ? 44 : /watch/i.test(n) ? 20 : /advisory/i.test(n) ? 24 : 8;
-    return { id: str(p.id ?? f.id) || "n" + i, name: n, area: str(p.areaDesc).split(";").slice(0, 3).join(",").slice(0, 120), colour: str(p.severity).toLowerCase(), hazard: Math.round(base * soft), text: clean(str(p.headline)), from: when(p.onset || p.effective), to: when(p.ends || p.expires) || Date.now() + 12 * 36e5, rings: [], url: "https://www.weather.gov/alerts" }; });
+    return { id: str(p.id ?? f.id) || "n" + i, name: n, area: str(p.areaDesc).split(";").slice(0, 3).join(",").slice(0, 120), colour: str(p.severity).toLowerCase(), hazard: Math.round(base * soft), text: clean(`${str(p.headline)}. ${str(p.description)}`).slice(0, 1500), from: when(p.onset || p.effective), to: when(p.ends || p.expires) || Date.now() + 12 * 36e5, rings: [], url: "https://www.weather.gov/alerts" }; });
 }
 // ---------- News beyond Canada, from the open GDELT index ----------
 export function gdeltUrl(country             , codes          )         {
@@ -138,7 +138,7 @@ export function parseAlerts(j     )          {
     const base = c === "red" ? 66 : c === "orange" ? 46 : c === "yellow" ? 26 : /warning/i.test(n) ? 36 : /watch|advisory/i.test(n) ? 20 : 8;
     const extra = /blizzard|freezing rain|snow ?squall|flash freeze/i.test(n) ? 12 : 0;
     const polys = g?.type === "Polygon" ? [g.coordinates] : g?.type === "MultiPolygon" ? g.coordinates : [];
-    return { id: str(p.id ?? f.id) || "a" + i, name: n.charAt(0).toUpperCase() + n.slice(1), area: str(p.feature_name_en), colour: c, hazard: Math.round((base + extra) * soft), text: clean(str(p.alert_text_en)).slice(0, 900), from: when(p.validity_datetime) || when(p.publication_datetime), to: when(p.event_end_datetime) || when(p.expiration_datetime) || Date.now() + 12 * 3600e3, rings: polys.map((q     ) => q[0].map((x          ) => [x[1], x[0]]      )), url: "https://weather.gc.ca/warnings/index_e.html" };
+    return { id: str(p.id ?? f.id) || "a" + i, name: n.charAt(0).toUpperCase() + n.slice(1), area: str(p.feature_name_en), colour: c, hazard: Math.round((base + extra) * soft), text: clean(str(p.alert_text_en)).slice(0, 1500), from: when(p.validity_datetime) || when(p.publication_datetime), to: when(p.event_end_datetime) || when(p.expiration_datetime) || Date.now() + 12 * 3600e3, rings: polys.map((q     ) => q[0].map((x          ) => [x[1], x[0]]      )), url: "https://weather.gc.ca/warnings/index_e.html" };
   });
 }
 // ---------- Weather ----------

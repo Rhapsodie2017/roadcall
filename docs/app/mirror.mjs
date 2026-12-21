@@ -1,6 +1,6 @@
 // Copies the open feeds into a folder: node scripts/mirror.ts out-folder [previous-copy-address]
 // A feed that fails keeps its last copy, with its old time, until it is too old to use.
-import { mkdirSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { MIRRORED, MIRROR_MAX, mirrorName, wrap } from "./core/mirror.js";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"; import { join } from "node:path"; import { KEYED, MIRRORED, MIRROR_MAX, mirrorName, unwrap, wrap } from "./core/mirror.js"; import { loadProvince } from "./core/feeds.js";
 const [out, prev] = process.argv.slice(2); mkdirSync(out, { recursive: true });
 const get = async (u        ) => { const r = await fetch(u, { signal: AbortSignal.timeout(/cbc\.ca/.test(u) ? 12000 : 40000), headers: { "User-Agent": "Roadcall/1.3 (+https://github.com/Rhapsodie2017/roadcall)", Accept: "application/json, application/rss+xml, */*" } }); if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); };
 async function load(u        )                  {
@@ -8,6 +8,17 @@ async function load(u        )                  {
   const events            = []; for (let off = 0; off <= 5000; off += 500) { const j = JSON.parse(await get(`${u}?format=json&status=ACTIVE&limit=500&offset=${off}`)); if (!Array.isArray(j?.events)) throw new Error("unexpected reply"); events.push(...j.events); if (j.events.length < 500) return JSON.stringify({ events }); } throw new Error("too many pages");
 }
 const status                         = {}, todo = [...MIRRORED];
+// Keys come from GitHub secrets named KEY_AB, KEY_MB and so on. They are never written to a file or printed.
+const keyOf = (p        ) => (process.env["KEY_" + p] || "").trim(), keyed           = [];
+await Promise.all(KEYED.filter(k => keyOf(k.prov)).map(async k => { let road = false; for (const group of k.urls) for (const u of group) { const f = mirrorName(u) ; try { const at = Date.now(), t = await get(`${u}&key=${encodeURIComponent(keyOf(k.prov))}`); if (!Array.isArray(JSON.parse(t))) throw new Error("key refused"); writeFileSync(join(out, f), wrap(t.split(keyOf(k.prov)).join(""), at)); status[f] = "ok"; if (group === k.urls[0]) road = true; break; } catch (e) { const m = String((e         ).message); status[f] = /^HTTP \d+$|^key refused$/.test(m) ? m : "not answering"; } } if (road) keyed.push(k.prov); }));
 await Promise.all(Array.from({ length: 6 }, async () => { for (let u; (u = todo.shift());) { const f = mirrorName(u) ; try { const at = Date.now(), t = await load(u); writeFileSync(join(out, f), wrap(t, at)); status[f] = "ok"; } catch (e) { status[f] = String((e         ).message).slice(0, 80); try { if (prev) { const t = await get(`${prev}/${f}`); if (Date.now() - JSON.parse(t).at < MIRROR_MAX) writeFileSync(join(out, f), t); } } catch { /* no earlier copy */ } } } }));
-const ok = Object.values(status).filter(s => s === "ok").length; writeFileSync(join(out, "status.json"), JSON.stringify({ at: Date.now(), ok, of: MIRRORED.length, status }, null, 1));
+// Remember every closure that wasn't roadwork, so the app can say which stretches close again and again.
+
+let hist                                   = { since: Date.now(), items: [] }, known = !prev;
+for (let i = 0; i < 4 && !known; i++) try { const r = await fetch(`${prev}/history.json`, { signal: AbortSignal.timeout(20000) }); if (r.status === 404) known = true; else if (r.ok) { hist = await r.json()               ; known = Array.isArray(hist.items); } } catch { await new Promise(r => setTimeout(r, 4000)); }
+if (!known) { console.error("Couldn't read the closure history, so nothing was published."); process.exit(1); }
+const now = Date.now(), file = async (u        ) => unwrap(u, readFileSync(join(out, mirrorName(u.replace(/&key=.*/, "")) || "none"), "utf8")), all = { w: -179, s: 14, e: -50, n: 72 }, WHY = /snow|\bice|icy|blizzard|avalanche|slide|flood|wash|wind|storm|drift|visib|crash|collision|incident|neige|glace|poudrerie|accident|inond|éboulement|vent/i;
+for (const p of ["BC", "QC", "CA", "NM", ...keyed]) { const d = await loadProvince(p, all, file, { [p]: "shared" }); for (const r of d.reports) if (r.kind === "closed" && WHY.test(r.text) && r.path.length && !(r.start && r.start > now)) { const m = r.path[r.path.length >> 1], at                   = [+m[0].toFixed(3), +m[1].toFixed(3)], o = hist.items.find(x => x.prov === p && x.road === r.road && Math.abs(x.at[0] - at[0]) < .05 && Math.abs(x.at[1] - at[1]) < .08 && now - x.last < 12 * 36e5); if (o) o.last = now; else hist.items.push({ k: r.id, road: r.road, prov: p, at, first: now, last: now }); } }
+hist.items = hist.items.filter(x => now - x.last < 400 * 864e5).slice(-6000); writeFileSync(join(out, "history.json"), JSON.stringify(hist)); console.log(`${hist.items.length} closures in the log; keys working for: ${keyed.join(", ") || "none yet"}`);
+const ok = Object.values(status).filter(s => s === "ok").length; writeFileSync(join(out, "status.json"), JSON.stringify({ at: Date.now(), ok, of: Object.keys(status).length, keyed: keyed.sort(), status }, null, 1));
 console.log(`${ok} of ${MIRRORED.length} feeds copied`); for (const [f, s] of Object.entries(status)) if (s !== "ok") console.log(`  ${s}  ${f}`); if (!ok) process.exit(1);
