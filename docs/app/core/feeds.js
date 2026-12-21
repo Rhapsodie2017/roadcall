@@ -8,7 +8,7 @@ const num = (x         )              => { const n = typeof x === "string" && x.
 /** 511 sites send Unix seconds; some builds send ISO text. Returns ms or 0. */
 export const when = (x         )         => { const n = num(x); if (n) return n > 1e11 ? n : n * 1000; const d = typeof x === "string" ? Date.parse(x) : NaN; return Number.isFinite(d) ? d : 0; };
 export const roadNums = (s        )           => [...new Set([...(s || "").matchAll(/\b(\d{1,3})([A-Z]{1,2})?\b/g)].map(m => String(+m[1]) + (m[2] && !/^(KM|M|AM|PM|TH|ST)$/.test(m[2]) ? m[2] : "")))];
-const clean = (s        ) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;|&#8217;|&#8216;/g, "’").replace(/&#(\d+);/g, (_, n) => { try { return String.fromCodePoint(+n); } catch { return ""; } }).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
+const clean = (s        ) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#0?39;|&apos;|&#8217;/g, "’").replace(/&#8216;/g, "‘").replace(/&#(\d+);/g, (_, n) => { try { return String.fromCodePoint(+n); } catch { return ""; } }).replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/\s+/g, " ").trim();
 const list = (j         )        => Array.isArray(j) ? j : [];
 
 /** "Compact snow and Slippery sections" becomes "Compact snow, slippery sections". */

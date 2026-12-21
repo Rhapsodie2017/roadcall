@@ -23,7 +23,10 @@ const RULES                    = [
   ["crash", new RegExp(`pile-?up|jack-?knif|multi-vehicle|\\b(?:crash|collision|rollover)(?:es|s)?\\b[^.!?]{0,60}\\b${ROADY}\\b|\\b${ROADY}\\b[^.!?]{0,60}\\b(?:crash|collision|rollover)`, "i")],
 ];
 const SKIP = /^\s*(sponsored|advertis|contest)|\bsponsored:|\b(NHL|NFL|NBA|MLB|CFL|WHL|hockey|playoffs?|box office|video game|Netflix|recipe|horoscope)\b/i;
-export const topicOf = (title        , desc        )               => { const t = `${title}. ${desc}`; if (SKIP.test(t)) return null; for (const [k, r] of RULES) if (r.test(t)) return k; return null; };
+const CAST = /^(?:watch:? *)?(?:ctv|global) (?:morning )?news\b.{0,40}?\b(?:at|@) ?(?:noon|five|six|5|6|11(?::30)?)(?![\d:])/i;
+/** A full local newscast. Useful to have, but never the lead. */
+export const isCast = (title        ) => CAST.test(title);
+export const topicOf = (title        , desc        )               => { const t = `${title}. ${desc}`; if (isCast(title)) return "news"; if (SKIP.test(t)) return null; for (const [k, r] of RULES) if (r.test(t)) return k; return null; };
 export function placesIn(text        )                                       { const provs = new Set        (), towns = new Set        (); for (const [p, t, r] of PLACES) if (r.test(text)) { provs.add(p); if (t) towns.add(t); } if (MEX.test(text)) provs.add("MX"); return { provs: [...provs], towns: [...towns] }; }
 function story(x                                                                                                                       , home                   )               {
   const topic = topicOf(x.title, x.desc); if (!topic || !x.at || !/^https:\/\//.test(x.link)) return null; const p = placesIn(`${x.title}. ${x.desc}`); if (!p.provs.length && home) { p.provs = [home[0]]; if (home[1]) p.towns = [home[1]]; }
@@ -49,6 +52,16 @@ export function parseArticles(xml        , home                   )          {
   const pic = new Map([...xml.matchAll(/<item\b[\s\S]*?<\/item>/gi)].map(m => [tag(m[0], "link"), un(m[0].match(/<enclosure url="([^"]+)"[^>]*type="image/i)?.[1] || "")]));
   return parseRss(xml, "Global News", home?.[0] || "").flatMap(x => { const s = story({ title: x.title, desc: x.desc, link: x.link, at: x.at, outlet: x.outlet, img: pic.get(x.link) || undefined }, home); return s ? [s] : []; });
 }
+/** Video links on one of Global's local video pages: the id, the link, and whatever title the page gives. */
+export function globalLinks(html        )                                                {
+  const by = new Map                                                     (); for (const m of html.matchAll(/<a\b[^>]*href="(?:https:\/\/globalnews\.ca)?\/video\/(\d+)\/([a-z0-9-]+)\/?"[^>]*>([\s\S]*?)<\/a>/gi)) { const slug = m[2].replace(/-/g, " "), t = un(m[3]).replace(/\b\d{1,2}:\d\d\b/g, "").trim(), o = by.get(m[1]), title = t.length > (o?.title.length || 0) ? t : o?.title || slug; by.set(m[1], { id: m[1], link: `https://globalnews.ca/video/${m[1]}/${m[2]}/`, title }); } return [...by.values()];
+}
+const meta = (h        , p        ) => { const m = h.match(new RegExp(`<meta\\b[^>]*(?:property|name)="${p}"[^>]*>`, "i"))?.[0] || ""; return un(m.match(/content="([^"]*)"/i)?.[1] || ""); };
+/** One of Global's video pages. */
+export function parseGlobalVideo(html        , x                              , home                   )               {
+  const at = Date.parse(html.match(/"uploadDate"\s*:\s*"([^"]+)"/)?.[1] || meta(html, "article:published_time") || html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] || ""), d = html.match(/"duration"\s*:\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/), secs = d ? (+(d[1] || 0)) * 3600 + (+(d[2] || 0)) * 60 + +(d[3] || 0) : 0, img = meta(html, "og:image");
+  return story({ title: meta(html, "og:title").replace(/\s*\|\s*Globalnews\.ca.*$/i, "").replace(/^Global News Video\s*[:|-]\s*/i, ""), desc: meta(html, "og:description"), link: x.link, at, outlet: "Global News", play: `https://globalnews.ca/video/embed/${x.id}/`, img: /^https:/.test(img) ? img : undefined, secs: secs || undefined }, home);
+}
 const key = (s       ) => s.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70);
 /** One list, newest first. The first time a story was seen is kept, so an edit doesn't make it look new. */
 export function mergeStories(lists           , now        , days = 5)          {
@@ -60,13 +73,18 @@ export function mergeStories(lists           , now        , days = 5)          {
 export function pickStories(all         , r       , now        )           {
   const mex = r.countries.includes("MX"), cross = r.countries.length > 1, towns = new Set(r.towns.map(t => t.toLowerCase()));
   return all.flatMap((s)           => {
-    if (now - s.at > 5 * 864e5) return []; const t = `${s.title}. ${s.desc}`;
+    if (now - s.at > 5 * 864e5 || s.topic === "news") return []; const t = `${s.title}. ${s.desc}`;
     if (s.topic === "cartel") return mex ? [{ ...s, here: r.towns.some(x => x.length > 4 && t.includes(x)), why: "Security in Mexico" }] : [];
     if (s.topic === "border") { if (!cross) return []; const us = /\bU\.?S\.?\b|United States|American|CBP|Canada/i.test(t), mx = /mexic/i.test(t); if (mx && !mex) return []; if (!mx && mex && !r.countries.includes("CA")) return []; if (!us && !mx) return []; const local = s.provs.some(p => r.provs.includes(p)); if (s.provs.filter(p => p !== "MX").length && !local) return []; return [{ ...s, here: local, why: "You cross a border on this trip" }]; }
     const said = [...t.matchAll(/(?:highways?|hwys?\.?|autoroutes?|routes?|interstate|i-)\s*(\d{1,3}[A-Z]?)/gi)].map(m => m[1].toUpperCase()), road = said.find(n => r.refs.some(x => x === n || x === n + "A")), inProv = s.provs.some(p => r.provs.includes(p)); if (!inProv) return [];
     const town = s.towns.find(x => towns.has(x.toLowerCase())) || r.towns.find(x => x.length > 4 && new RegExp(`\\b${x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).test(t)); if (s.topic === "crash" && !road && !town) return [];
     if (s.topic === "closure" && said.length && !road) return []; return [{ ...s, here: !!(road || town), why: road ? `Names Highway ${road}, on your route` : town ? `${town} is on your route` : "In a province you drive through" }];
-  }).sort((a, b) => b.at - a.at).slice(0, 14);
+  }).slice(0, 14).concat(casts(all, r, now)).sort((a, b) => b.at - a.at);
+}
+/** The last newscast from each outlet, for each province on the route, if it is from the last day. Towns on the route come first. */
+function casts(all         , r       , now        )           {
+  const seen = new Set        (), near = (s       ) => s.towns.some(t => r.towns.includes(t)), c = all.filter(s => s.topic === "news" && s.play && now - s.at < 864e5 && s.provs.some(p => r.provs.includes(p))).sort((a, b) => +near(b) - +near(a) || b.at - a.at);
+  return c.flatMap((s)           => { const k = s.outlet + s.provs[0]; if (seen.has(k)) return []; seen.add(k); return [{ ...s, here: false, why: "The full local newscast" }]; }).slice(0, 4);
 }
 /** The one to lead with: the newest that touches the route in the last day, or else the newest for the area. */
-export const leadStory = (list          , now        )                => { const f = list.filter(s => now - s.at < 24 * 36e5); return f.find(s => s.here) || f[0] || null; };
+export const leadStory = (list          , now        )                => { const f = list.filter(s => s.topic !== "news" && now - s.at < 24 * 36e5); return f.find(s => s.here) || f[0] || null; };
