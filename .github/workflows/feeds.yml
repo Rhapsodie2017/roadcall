@@ -1,0 +1,20 @@
+# Copies open road feeds so the iPhone version can read them.
+name: Road feeds
+on:
+  schedule: [{ cron: "4,19,34,49 * * * *" }]
+  workflow_dispatch:
+permissions: { contents: write }
+concurrency: { group: feeds, cancel-in-progress: false }
+jobs:
+  copy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node docs/app/mirror.mjs "$RUNNER_TEMP/feeds" "https://raw.githubusercontent.com/$GITHUB_REPOSITORY/feeds"
+      - run: |
+          cd "$RUNNER_TEMP/feeds" && git init -q -b feeds && git add . 
+          git -c user.name="Road feeds" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Road feeds"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/$GITHUB_REPOSITORY" feeds

@@ -1,0 +1,13 @@
+// Major routes the server forecasts on its own, around the clock, so the public scorecard fills up without waiting for users.
+                                         import { TOWNS } from "./towns.js";
+const P = (name        , prov        )        => TOWNS.find(t => t.name === name && t.prov === prov) ;
+const L                                                     = [
+  ["coquihalla", "Coquihalla", "Hope", "BC", "Kamloops", "BC"], ["rogers-pass", "Rogers Pass", "Revelstoke", "BC", "Golden", "BC"], ["yellowhead-bc", "Yellowhead", "Prince George", "BC", "Jasper", "AB"], ["trans-canada-ab", "Trans-Canada", "Calgary", "AB", "Banff", "AB"],
+  ["qe2", "QE II", "Calgary", "AB", "Edmonton", "AB"], ["hwy-63", "Highway 63", "Edmonton", "AB", "Fort McMurray", "AB"], ["hwy-11-sk", "Louis Riel Trail", "Regina", "SK", "Saskatoon", "SK"], ["trans-canada-sk", "Trans-Canada", "Regina", "SK", "Swift Current", "SK"],
+  ["trans-canada-mb", "Trans-Canada", "Winnipeg", "MB", "Brandon", "MB"], ["kenora", "Trans-Canada", "Winnipeg", "MB", "Kenora", "ON"], ["superior", "North Superior", "Thunder Bay", "ON", "Sault Ste. Marie", "ON"], ["400", "Highway 400 and 69", "Barrie", "ON", "Sudbury", "ON"],
+  ["401-east", "Highway 401", "Toronto", "ON", "Kingston", "ON"], ["401-west", "Highway 401", "London", "ON", "Windsor", "ON"], ["a20", "Autoroute 20", "Montréal", "QC", "Québec", "QC"], ["parc-laurentides", "Route 175", "Québec", "QC", "Saguenay", "QC"],
+  ["route-2-nb", "Route 2", "Fredericton", "NB", "Moncton", "NB"], ["cobequid", "Cobequid Pass", "Moncton", "NB", "Halifax", "NS"], ["tch-nl", "Trans-Canada", "Gander", "NL", "St. John's", "NL"], ["i80-wyoming", "Interstate 80", "Cheyenne", "WY", "Rawlins", "WY"], ["donner", "Donner Pass", "Sacramento", "CA", "Reno", "NV"], ["snoqualmie", "Snoqualmie Pass", "Seattle", "WA", "Ellensburg", "WA"], ["i70-colorado", "Interstate 70", "Denver", "CO", "Grand Junction", "CO"], ["siskiyou", "Siskiyou Summit", "Redding", "CA", "Medford", "OR"], ["i90-dakota", "Interstate 90", "Rapid City", "SD", "Sioux Falls", "SD"], ["i94-dakota", "Interstate 94", "Bismarck", "ND", "Fargo", "ND"], ["raton", "Raton Pass", "Pueblo", "CO", "Santa Fe", "NM"], ["lake-erie", "Lake Erie shore", "Buffalo", "NY", "Cleveland", "OH"],
+  ["sonora", "Highway 15", "Nogales", "SON", "Hermosillo", "SON"], ["laredo", "Highway 85D", "Laredo", "TX", "Monterrey", "NLE"], ["baja", "Highway 1D", "Tijuana", "BCN", "Ensenada", "BCN"], ["puebla", "Highway 150D", "Mexico City", "CMX", "Puebla", "PUE"], ["yucatan", "Highway 180D", "Cancún", "ROO", "Mérida", "YUC"],
+  ["klondike", "Klondike Highway", "Whitehorse", "YT", "Dawson City", "YT"],
+];
+export const CORRIDORS = L.map(([id, label, a, ap, b, bp]) => ({ id, label, from: P(a, ap), to: P(b, bp) }));
