@@ -13,7 +13,7 @@ const RULES                     = [
   [/severe driving/i, 48], [/chains? (are )?required|chain law/i, 40], [/flood|washout|inondation|landslide|mudslide|rock ?slide|éboulis|avalanche/i, 40],
   [/smoke|wildfire|forest fire|feu de forêt/i, 34], [/\bfog\b|brouillard/i, 18],
   [/\b(poor|reduced|limited|mauvaise|réduite|nulle)\b.*visib|visib\w*:? ?(poor|reduced|nil|mauvaise|réduite|nulle)/i, 32],
-  [/collision|accident|crash|incident|véhicule|choque|volcadura/i, 24], [/debris|spill|stalled/i, 14],
+  [/collision|accident|crash|incident|véhicule (en panne|immobilisé|accidenté)|choque|volcadura/i, 24], [/debris|spill|stalled/i, 14],
   [/single[- ]lane alternating|alternance|lane closed|lanes? closed|fermeture de \d+ voie/i, 12],
   [/wet|mouillée?|humide/i, 6], [/construction|road ?work|travaux|maintenance|utility/i, 5],
 ];

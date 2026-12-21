@@ -22,7 +22,7 @@ async function call(path        , body          )               {
   const j = await r.json().catch(() => null); if (!r.ok || j === null) throw new Error(j?.error || "Something went wrong. Try again."); return j;
 }
 async function web(u        ) { const f = mirrorName(u), get = async (x        , ms        ) => { const r = await fetch(x, { signal: AbortSignal.timeout(ms), credentials: "omit" }); if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); };
-  if (!f) return get(u, 25000); if (/open511/.test(u)) try { return await get(u, 9000); } catch { /* use the copy */ } return unwrap(u, await get(`${copies}/${f}`, 25000)); }
+  if (!f) return get(u, 25000); if (/open511|weather\.gc/.test(u)) try { return await get(u, 9000); } catch { /* use the copy */ } return unwrap(u, await get(`${copies}/${f}`, 25000)); }
 const fx = cached(async u => { if (copies) return web(u); const r = await fetch(native ? "/__fetch?url=" + encodeURIComponent(u) : u); if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); });
 let P                   = null; const provinces = async () => P ||= await (await fetch(new URL("./provinces.json", import.meta.url))).json();
 export const places = async (q        )                   => mode() === "server" ? call("/api/places?q=" + encodeURIComponent(q)) : findPlaces(q, mode() === "phone" ? fx : async () => { throw new Error("offline"); });

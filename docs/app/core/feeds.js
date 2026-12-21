@@ -12,7 +12,7 @@ const clean = (s        ) => s.replace(/<[^>]*>/g, " ").replace(/&nbsp;|&#160;/g
 const list = (j         )        => Array.isArray(j) ? j : [];
 
 /** "Compact snow and Slippery sections" becomes "Compact snow, slippery sections". */
-export const tidy = (s        ) => { const p = s.split(/ and |, /i).map(x => x.trim()).filter(Boolean).map((x, i) => i ? x.charAt(0).toLowerCase() + x.slice(1) : x.charAt(0).toUpperCase() + x.slice(1)); return p.join(", "); };
+export const tidy = (s        ) => { const p = s.split(/ and |, /i).map(x => x.trim()).filter(Boolean).map((x, i) => i ? (/^[A-Z][a-z]/.test(x) ? x.charAt(0).toLowerCase() : x.charAt(0)) + x.slice(1) : x.charAt(0).toUpperCase() + x.slice(1)); return p.join(", "); };
 // ---------- The 511 platform shared by most provinces ----------
 
 export const SITES         = [
@@ -108,7 +108,7 @@ export function parseOpen511(j     )           {
     const iv = str(list(e.schedule?.intervals)[0]).split("/"), z = (s        ) => s ? when(/Z|[+-]\d\d:?\d\d$/.test(s) ? s : s + "Z") : 0;
     const kind = shut ? "closed" : t === "ROAD_CONDITION" ? "condition" : t === "CONSTRUCTION" ? "work" : "incident";
     // The conditions come before "between ..."; reading only that part keeps place names like "Slide Creek" out of it.
-    const lead = t === "ROAD_CONDITION" ? text.split(/ (between|from|at|near|on) /i)[0] : text;
+    const lead = t === "ROAD_CONDITION" || t === "CONSTRUCTION" ? text.split(/ (between|from|at|near|on) /i)[0] : text;
     const h = shut ? 99 : Math.max(textHazard(lead), e.severity === "MAJOR" ? 34 : t === "INCIDENT" ? 14 : 4);
     const brief = tidy(t === "ROAD_CONDITION" ? lead : text.split(/[.;]| between /)[0]);
     return { id: "BC-" + str(e.id).split("/").pop(), dir: dirOf(roads.find(r => r.state === "CLOSED")?.direction ?? roads[0]?.direction), brief, prov: "BC", road: str(roads[0]?.name) || "This road", kind, text, hazard: kind === "work" && e.severity !== "MAJOR" ? Math.min(h, 14) : h, path: co.filter(c => Array.isArray(c) && c.length > 1).map(c => [c[1], c[0]]      ), updated: when(e.updated), start: z(iv[0]) || undefined, end: z(iv[1]) || undefined, source: "DriveBC", url: "https://www.drivebc.ca" }          ;
@@ -126,8 +126,8 @@ export function parseQcConditions(j     )           {
     return { id: "QC-c" + (p.NumeroSegment ?? i), brief: tidy(text), prov: "QC", road: `Route ${str(p.NumeroRoute)}`, kind: shut ? "closed" : "condition", text: `${text} (${str(p.LocalisationDebutEN)} to ${str(p.LocalisationFinEN)})`, hazard: shut ? 99 : textHazard(text), path: geo(f.geometry), updated: eastern(str(p.EnVigueurDepuis)), source: QC, url: QU }          ; }).filter(r => r.path.length);
 }
 export function parseQcEvents(j     )           {
-  return list(j?.features).map((f, i) => { const p = f.properties || {}, e = str(p.entrave), shut = /^fermeture/i.test(e) && !/voie|accès|bretelle/i.test(e), text = [e, str(p.localisation), str(p.cause) && `Cause : ${str(p.cause)}`].filter(Boolean).join(". "), nr = str(p.numeroRoute).replace(/^0+/, "");
-    return { id: "QC-e" + (p.identifiant ?? i), brief: e, prov: "QC", road: nr ? `Route ${nr}` : "Local road", kind: shut ? "closed" : /travaux/i.test(str(p.cause)) ? "work" : "incident", text, hazard: shut ? 99 : Math.max(8, textHazard(text)), path: geo(f.geometry), updated: eastern(str(p.enVigueurDepuis)), source: QC, url: QU }          ; }).filter(r => r.path.length);
+  return list(j?.features).map((f, i) => { const p = f.properties || {}, where = clean(str(p.localisation)), low = where.match(/hauteur libre[^.]*?(\d+[,.]\d+)\s*m/i), e = low ? `Height limit ${low[1].replace(",", ".")} m` : clean(str(p.entrave)), shut = /^fermeture/i.test(e) && !/voie|accès|bretelle/i.test(e), text = [e, where, str(p.cause) && `Cause : ${clean(str(p.cause))}`].filter(Boolean).join(". "), nr = str(p.numeroRoute).replace(/^0+/, "");
+    return { id: "QC-e" + (p.identifiant ?? i), brief: e, prov: "QC", road: nr ? `Route ${nr}` : "Local road", kind: shut ? "closed" : /travaux/i.test(str(p.cause)) ? "work" : "incident", text, hazard: shut ? 99 : low ? 6 : Math.max(8, textHazard(text)), path: geo(f.geometry), updated: eastern(str(p.enVigueurDepuis)), source: QC, url: QU }          ; }).filter(r => r.path.length);
 }
 export function parseQcCams(j     )           { return list(j?.features).map(f => { const p = f.properties || {}, c = f.geometry?.coordinates || []; return { id: "QC-" + p.IDEcamera, prov: "QC", name: str(p.DescriptionLocalisationEn || p.DescriptionLocalisationFr), road: str(p.NumeroRoute).replace(/^0+/, ""), lat: c[1], lon: c[0], page: str(p.URL_FLUX_DONNEE) }; }).filter(c => num(c.lat) !== null && /^https:/.test(c.page)); }
 // ---------- Environment Canada alerts ----------
