@@ -64,10 +64,12 @@ export function parseGlobalVideo(html        , x                              , 
   const at = Date.parse(html.match(/"uploadDate"\s*:\s*"([^"]+)"/)?.[1] || meta(html, "article:published_time") || html.match(/"datePublished"\s*:\s*"([^"]+)"/)?.[1] || ""), d = html.match(/"duration"\s*:\s*"PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?"/), secs = d ? (+(d[1] || 0)) * 3600 + (+(d[2] || 0)) * 60 + +(d[3] || 0) : 0, img = meta(html, "og:image");
   return story({ title: meta(html, "og:title").replace(/\s*\|\s*Globalnews\.ca.*$/i, "").replace(/^Global News Video\s*[:|-]\s*/i, ""), desc: meta(html, "og:description"), link: x.link, at, outlet: "Global News", play: `https://globalnews.ca/video/embed/${x.id}/`, img: /^https:/.test(img) ? img : undefined, secs: secs || undefined }, home);
 }
+/** The broadcaster's own player, rather than YouTube's. */
+const own = (s       ) => !!s.play && !s.play.includes("youtube");
 const key = (s       ) => s.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70);
 /** One list, newest first. The first time a story was seen is kept, so an edit doesn't make it look new. */
 export function mergeStories(lists           , now        , days = 5)          {
-  const by = new Map               (); for (const q of lists.flat()) { const s = { ...q, title: tidy(q.title), desc: brief(q.desc) }; if (s.at > now + 36e5 || now - s.at > days * 864e5) continue; const o = by.get(key(s)); if (!o) by.set(key(s), s); else by.set(key(s), { ...o, title: s.title, ...(s.play && !o.play ? { play: s.play, link: s.link, img: s.img || o.img, secs: s.secs } : {}), at: Math.min(o.at, s.at), provs: [...new Set([...o.provs, ...s.provs])], towns: [...new Set([...o.towns, ...s.towns])] }); }
+  const by = new Map               (); for (const q of lists.flat()) { const s = { ...q, title: tidy(q.title), desc: brief(q.desc) }; if (s.at > now + 36e5 || now - s.at > days * 864e5) continue; const o = by.get(key(s)); if (!o) by.set(key(s), s); else by.set(key(s), { ...o, title: s.title, ...(s.play && (!o.play || own(s) && !own(o)) ? { play: s.play, link: s.link, img: s.img || o.img, secs: s.secs } : {}), at: Math.min(o.at, s.at), provs: [...new Set([...o.provs, ...s.provs])], towns: [...new Set([...o.towns, ...s.towns])] }); }
   return [...by.values()].sort((a, b) => b.at - a.at).slice(0, 400);
 }
 
