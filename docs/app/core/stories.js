@@ -28,9 +28,10 @@ const CAST = /^(?:watch:? *)?(?:ctv|global) (?:morning )?news\b.{0,40}?\b(?:at|@
 export const isCast = (title        ) => CAST.test(title);
 export const topicOf = (title        , desc        )               => { const t = `${title}. ${desc}`; if (isCast(title)) return "news"; if (SKIP.test(t)) return null; for (const [k, r] of RULES) if (r.test(t)) return k; return null; };
 export function placesIn(text        )                                       { const provs = new Set        (), towns = new Set        (); for (const [p, t, r] of PLACES) if (r.test(text)) { provs.add(p); if (t) towns.add(t); } if (MEX.test(text)) provs.add("MX"); return { provs: [...provs], towns: [...towns] }; }
+const tidy = (t        ) => t.replace(/\s*\|\s*(CTV News|Global News|FULL|Watch News|Globalnews)\b.*$/i, "").replace(/^watch(?: live)?:\s*/i, "").trim();
 function story(x                                                                                                                       , home                   )               {
   const topic = topicOf(x.title, x.desc); if (!topic || !x.at || !/^https:\/\//.test(x.link)) return null; const p = placesIn(`${x.title}. ${x.desc}`); if (!p.provs.length && home) { p.provs = [home[0]]; if (home[1]) p.towns = [home[1]]; }
-  return { ...x, title: x.title.replace(/\s*\|\s*(CTV News|Global News|FULL)\b.*$/i, "").trim(), desc: x.desc.replace(/\s*(For more info,? please go to|Subscribe to Global).*$/is, "").slice(0, 240), topic, ...p };
+  return { ...x, title: tidy(x.title), desc: x.desc.replace(/\s*(For more info,? please go to|Subscribe to Global).*$/is, "").slice(0, 240), topic, ...p };
 }
 const un = (s        ) => s.replace(/<!\[CDATA\[|\]\]>/g, "").replace(/<[^>]*>/g, "").replace(/&#0?38;|&amp;/g, "&").replace(/&#8216;/g, "‘").replace(/&#8217;|&#0?39;|&apos;/g, "’").replace(/&#8220;|&#8221;|&quot;/g, "\"").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#8211;|&#8212;/g, "–").replace(/\s+/g, " ").trim();
 const tag = (x        , t        ) => un(x.match(new RegExp(`<${t}\\b[^>]*>([\\s\\S]*?)</${t}>`, "i"))?.[1] || "");
@@ -54,7 +55,7 @@ export function parseArticles(xml        , home                   )          {
 }
 /** Video links on one of Global's local video pages: the id, the link, and whatever title the page gives. */
 export function globalLinks(html        )                                                {
-  const by = new Map                                                     (); for (const m of html.matchAll(/<a\b[^>]*href="(?:https:\/\/globalnews\.ca)?\/video\/(\d+)\/([a-z0-9-]+)\/?"[^>]*>([\s\S]*?)<\/a>/gi)) { const slug = m[2].replace(/-/g, " "), t = un(m[3]).replace(/\b\d{1,2}:\d\d\b/g, "").trim(), o = by.get(m[1]), title = t.length > (o?.title.length || 0) ? t : o?.title || slug; by.set(m[1], { id: m[1], link: `https://globalnews.ca/video/${m[1]}/${m[2]}/`, title }); } return [...by.values()];
+  const by = new Map                                                     (); for (const m of html.matchAll(/<a\b[^>]*href="(?:https:\/\/globalnews\.ca)?\/video\/(\d+)\/([a-z0-9-]+)\/?"[^>]*>([\s\S]*?)<\/a>/gi)) { const slug = m[2].replace(/-/g, " "), t = un(m[3]).replace(/\b\d{1,2}:\d\d\b/g, "").trim(), o = by.get(m[1]), title = t || o?.title || slug; by.set(m[1], { id: m[1], link: `https://globalnews.ca/video/${m[1]}/${m[2]}/`, title }); } return [...by.values()];
 }
 const meta = (h        , p        ) => { const m = h.match(new RegExp(`<meta\\b[^>]*(?:property|name)="${p}"[^>]*>`, "i"))?.[0] || ""; return un(m.match(/content="([^"]*)"/i)?.[1] || ""); };
 /** One of Global's video pages. */
@@ -65,7 +66,7 @@ export function parseGlobalVideo(html        , x                              , 
 const key = (s       ) => s.title.toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 70);
 /** One list, newest first. The first time a story was seen is kept, so an edit doesn't make it look new. */
 export function mergeStories(lists           , now        , days = 5)          {
-  const by = new Map               (); for (const s of lists.flat()) { if (s.at > now + 36e5 || now - s.at > days * 864e5) continue; const o = by.get(key(s)); if (!o) by.set(key(s), s); else by.set(key(s), { ...o, ...(s.play && !o.play ? { play: s.play, link: s.link, img: s.img || o.img, secs: s.secs } : {}), at: Math.min(o.at, s.at), provs: [...new Set([...o.provs, ...s.provs])], towns: [...new Set([...o.towns, ...s.towns])] }); }
+  const by = new Map               (); for (const q of lists.flat()) { const s = { ...q, title: tidy(q.title) }; if (s.at > now + 36e5 || now - s.at > days * 864e5) continue; const o = by.get(key(s)); if (!o) by.set(key(s), s); else by.set(key(s), { ...o, title: s.title, ...(s.play && !o.play ? { play: s.play, link: s.link, img: s.img || o.img, secs: s.secs } : {}), at: Math.min(o.at, s.at), provs: [...new Set([...o.provs, ...s.provs])], towns: [...new Set([...o.towns, ...s.towns])] }); }
   return [...by.values()].sort((a, b) => b.at - a.at).slice(0, 400);
 }
 
