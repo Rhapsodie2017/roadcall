@@ -35,6 +35,8 @@ function legsAt(b        , depart        , p         )        {
     if (road[0]?.hazard >= 14) f.forEach(x => { if (x.kind === "snow" || x.kind === "ice") x.hazard *= .5; });
     f.push(...road.slice(0, 4));
     for (const a of b.alerts) if (a.samples?.includes(i) && a.from <= eta && a.to >= eta) f.push({ label: a.name, hazard: a.hazard, official: true, detail: a.area });
+    // Storms come early and trips run late, so a warning about to start counts for part of its weight.
+    else if (a.samples?.includes(i) && a.from > eta && a.from - eta <= 4 * HOUR && /warning/i.test(a.name)) f.push({ label: `${a.name} starts soon`, hazard: Math.round(a.hazard * .6), official: true, detail: a.area });
     let hz = combine(f.map(x => x.hazard)); if (hz >= 12 && !day) hz = Math.min(99, hz + 4);
     f.sort((a, c) => c.hazard - a.hazard);
     return { i, km: s.km, near: s.near, prov: s.prov, eta, hazard: hz, factors: f, temp, snow, vis, gust, day, code, closed, sec: s.sec?.level ?? 0 };
